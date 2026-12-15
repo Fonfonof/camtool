@@ -354,15 +354,27 @@ extension DeviceStore {
         func status(_ host: String) async -> InitStatus? {
             try? await Task.detached { try DeviceSetup.status(host: host, timeout: 3).initStatus }.value
         }
-        if let interface = LocalNetwork.interfaceName(toward: device.ip, interfaces: aliases.permanentInterfaces()),
-           let host = device.linkLocalHost(interface: interface),
-           let status = await status(host) {
-            return (host, status == .uninitialized)
+        // Several interfaces may lead to the device (Wi-Fi and a USB Ethernet adapter, say):
+        // its link-local address answers only on the one it is plugged into.
+        let interfaces = LocalNetwork.interfaceNames(toward: device.ip, interfaces: aliases.permanentInterfaces())
+        for interface in interfaces {
+            if let host = device.linkLocalHost(interface: interface), let status = await status(host) {
+                return (host, status == .uninitialized)
+            }
         }
         guard !duplicateAddresses.contains(device.ip) else {
+            // Say why the link-local route failed: it tells apart a device without IPv6
+            // from a Mac that is not on the same network link as the devices.
+            let reason = if let address = device.linkLocalAddress {
+                tr("It did not answer at its IPv6 address \(address) through \(interfaces.isEmpty ? "any interface" : interfaces.joined(separator: ", ")): check that this Mac is plugged into the same switch.",
+                   fr: "Il n'a pas répondu à son adresse IPv6 \(address) via \(interfaces.isEmpty ? "aucune interface" : interfaces.joined(separator: ", ")) : vérifiez que ce Mac est branché sur le même switch.")
+            } else {
+                tr("It does not report an IPv6 address, the only way to reach it on its own.",
+                   fr: "Il n'indique pas d'adresse IPv6, seul moyen de le joindre individuellement.")
+            }
             throw SocketError.other(tr(
-                "Other devices also answer at \(device.ip) and this one cannot be told apart from them. Connect it on its own.",
-                fr: "D'autres appareils répondent aussi à \(device.ip) et celui-ci ne peut pas être distingué. Branchez-le seul."))
+                "Other devices also answer at \(device.ip) and this one cannot be told apart from them. \(reason) Otherwise, connect it on its own.",
+                fr: "D'autres appareils répondent aussi à \(device.ip) et celui-ci ne peut pas être distingué. \(reason) Sinon, branchez-le seul."))
         }
         try await reach(device)
         let status = await status(device.ip)
