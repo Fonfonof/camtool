@@ -354,10 +354,12 @@ extension DeviceStore {
         func status(_ host: String) async -> InitStatus? {
             try? await Task.detached { try DeviceSetup.status(host: host, timeout: 3).initStatus }.value
         }
-        if let interface = LocalNetwork.interfaceName(toward: device.ip, interfaces: aliases.permanentInterfaces()),
-           let host = device.linkLocalHost(interface: interface),
-           let status = await status(host) {
-            return (host, status == .uninitialized)
+        // Several interfaces may lead to the device (Wi-Fi and a USB Ethernet adapter, say):
+        // its link-local address answers only on the one it is plugged into.
+        for interface in LocalNetwork.interfaceNames(toward: device.ip, interfaces: aliases.permanentInterfaces()) {
+            if let host = device.linkLocalHost(interface: interface), let status = await status(host) {
+                return (host, status == .uninitialized)
+            }
         }
         guard !duplicateAddresses.contains(device.ip) else {
             throw SocketError.other(tr(
