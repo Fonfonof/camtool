@@ -389,4 +389,15 @@ enum TestRSA {
         #expect(LocalNetwork.interfaceName(toward: "10.1.1.109", interfaces: interfaces) == "en7")
         #expect(LocalNetwork.interfaceName(toward: "192.168.0.110", interfaces: interfaces) == "en0")
     }
+
+    @Test func everyInterfaceTowardADevice() {
+        // Wi-Fi on en0, cameras on a USB Ethernet adapter (en7) with a self-assigned address.
+        let interfaces = [LocalNetwork.Interface(name: "en0", address: "192.168.0.20", netmask: "255.255.255.0"),
+                          LocalNetwork.Interface(name: "bridge0", address: "172.16.0.1", netmask: "255.255.0.0"),
+                          LocalNetwork.Interface(name: "en7", address: "169.254.10.4", netmask: "255.255.0.0"),
+                          LocalNetwork.Interface(name: "en7", address: "192.168.1.250", netmask: "255.255.255.0")]
+        #expect(LocalNetwork.interfaceNames(toward: "192.168.1.108", interfaces: interfaces) == ["en7", "en0"])
+        #expect(LocalNetwork.interfaceNames(toward: "10.0.0.5", interfaces: interfaces) == ["en0", "en7"])
+        #expect(LocalNetwork.interfaceNames(toward: "10.0.0.5", interfaces: []) == [])
+    }
 }

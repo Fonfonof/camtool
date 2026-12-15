@@ -38,12 +38,23 @@ public enum LocalNetwork {
     /// The interface leading to `ip`: the one whose subnet contains it, else the first
     /// Ethernet or Wi-Fi interface (devices on another subnet usually share the same link).
     public static func interfaceName(toward ip: String, interfaces: [Interface] = interfaces()) -> String? {
+        interfaceNames(toward: ip, interfaces: interfaces).first
+    }
+
+    /// Every interface that may lead to `ip`, most likely first: those whose subnet contains it,
+    /// then the Ethernet and Wi-Fi ones in system order. A device on another subnet can sit
+    /// behind any of them, e.g. a USB Ethernet adapter while en0 is the Wi-Fi.
+    public static func interfaceNames(toward ip: String, interfaces: [Interface] = interfaces()) -> [String] {
         let target = IPv4(ip)
-        let onLink = interfaces.first { iface in
+        let onLink = interfaces.filter { iface in
             guard let target, let address = IPv4(iface.address), let mask = IPv4(iface.netmask) else { return false }
             return target.isInSubnet(of: address, mask: mask)
         }
-        return (onLink ?? interfaces.first { $0.name.hasPrefix("en") })?.name
+        var names: [String] = []
+        for iface in onLink + interfaces.filter({ $0.name.hasPrefix("en") }) where !names.contains(iface.name) {
+            names.append(iface.name)
+        }
+        return names
     }
 
     /// A free-looking address in the device's subnet for a temporary alias on this Mac:
